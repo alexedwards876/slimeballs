@@ -1,0 +1,1887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Merge Balls</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.20.0/matter.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000000;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #gameWrapper {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        #hud {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 24px 12px 8px;
+            color: #ffffff;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        #scoreDisplay {
+            font-size: 22px;
+            font-weight: 700;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+        }
+
+        #nextBallContainer {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            opacity: 0.85;
+        }
+
+        #nextBallPreview {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.3);
+        }
+
+        #hudRight {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+            pointer-events: none;
+        }
+
+        #menuBtn {
+            pointer-events: all;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #ffffff;
+            font-size: 20px;
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.15s;
+            line-height: 1;
+        }
+
+        #menuBtn:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        #cashOutBtn {
+            pointer-events: all;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: rgba(255, 255, 255, 0.35);
+            font-size: 18px;
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            cursor: default;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.3s, color 0.3s, box-shadow 0.3s, border-color 0.3s, transform 0.15s;
+            box-shadow: none;
+            line-height: 1;
+        }
+
+        #cashOutBtn.ready {
+            border-color: rgba(255, 255, 255, 0.25);
+            color: #ffffff;
+            cursor: pointer;
+        }
+
+        #cashOutBtn.ready:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        #cashOutBtn.ready:active {
+            transform: scale(0.95);
+        }
+
+        #hudLeft {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 6px;
+            pointer-events: none;
+        }
+
+        .powerUpBtn {
+            pointer-events: all;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #ffffff;
+            font-size: 18px;
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.15s, transform 0.1s, box-shadow 0.2s, border-color 0.2s;
+            line-height: 1;
+        }
+
+        .powerUpBtn:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        .powerUpBtn.active {
+            background: rgba(255, 215, 0, 0.25);
+            border-color: rgba(255, 215, 0, 0.7);
+            box-shadow: 0 0 12px rgba(255, 215, 0, 0.4);
+            animation: powerUpPulse 1.2s ease-in-out infinite;
+        }
+
+        .powerUpBtn.used {
+            opacity: 0.3;
+            cursor: default;
+            pointer-events: none;
+        }
+
+        @keyframes powerUpPulse {
+            0%, 100% { box-shadow: 0 0 8px rgba(255, 215, 0, 0.3); }
+            50% { box-shadow: 0 0 16px rgba(255, 215, 0, 0.6); }
+        }
+
+        #gameCanvas {
+            display: block;
+            touch-action: none;
+        }
+
+        #gameOverOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.75);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+
+        #gameOverOverlay.visible {
+            display: flex;
+        }
+
+        #gameOverOverlay h1 {
+            color: #ff6b6b;
+            font-size: 36px;
+            font-weight: 800;
+            margin-bottom: 12px;
+            text-shadow: 0 2px 12px rgba(255,107,107,0.5);
+        }
+
+        #finalScore {
+            color: #ffffff;
+            font-size: 22px;
+            margin-bottom: 28px;
+        }
+
+        #restartBtn {
+            background: linear-gradient(135deg, #7c3aed, #a855f7);
+            color: white;
+            border: none;
+            padding: 14px 40px;
+            font-size: 18px;
+            font-weight: 600;
+            border-radius: 30px;
+            cursor: pointer;
+            pointer-events: all;
+            transition: transform 0.15s, box-shadow 0.15s;
+            box-shadow: 0 4px 16px rgba(124,58,237,0.4);
+        }
+
+        #restartBtn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 24px rgba(124,58,237,0.6);
+        }
+
+        #restartBtn:active {
+            transform: scale(0.97);
+        }
+
+        #menuOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 14px;
+            z-index: 10;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+
+        #menuOverlay.visible {
+            display: flex;
+        }
+
+        #menuOverlay h2 {
+            color: #ffffff;
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .menuAction {
+            background: rgba(255, 255, 255, 0.12);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            padding: 12px 0;
+            font-size: 18px;
+            font-weight: 600;
+            border-radius: 12px;
+            cursor: pointer;
+            pointer-events: all;
+            transition: background 0.15s, transform 0.1s;
+            width: 200px;
+            text-align: center;
+        }
+
+        .menuAction:hover {
+            background: rgba(255, 255, 255, 0.22);
+            transform: scale(1.03);
+        }
+
+        .menuAction:active {
+            transform: scale(0.97);
+        }
+
+        #leaderboardOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.82);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 11;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+
+        #leaderboardOverlay.visible {
+            display: flex;
+        }
+
+        #lbTitle {
+            color: #FFD700;
+            font-size: 26px;
+            font-weight: 800;
+            margin-bottom: 6px;
+            text-shadow: 0 2px 10px rgba(255,215,0,0.3);
+        }
+
+        #lbSubtitle {
+            color: #ffffff;
+            font-size: 18px;
+            margin-bottom: 18px;
+        }
+
+        #lbSubtitle:empty {
+            display: none;
+        }
+
+        #leaderboardList {
+            width: 300px;
+            max-height: 340px;
+            overflow-y: auto;
+            margin-bottom: 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .lb-row {
+            display: flex;
+            align-items: center;
+            padding: 8px 14px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.06);
+            font-size: 15px;
+            color: #ffffff;
+            gap: 8px;
+        }
+
+        .lb-row.highlighted {
+            background: rgba(255, 215, 0, 0.15);
+            border: 1px solid rgba(255, 215, 0, 0.35);
+        }
+
+        .lb-rank {
+            color: rgba(255, 255, 255, 0.45);
+            font-weight: 600;
+            width: 36px;
+            flex-shrink: 0;
+        }
+
+        .lb-name {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .lb-score {
+            font-weight: 700;
+            min-width: 50px;
+            text-align: right;
+            flex-shrink: 0;
+        }
+
+        .lb-date {
+            color: rgba(255, 255, 255, 0.35);
+            font-size: 12px;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .lb-empty {
+            color: rgba(255, 255, 255, 0.35);
+            text-align: center;
+            padding: 24px;
+            font-size: 15px;
+        }
+
+        .lbActionBtn {
+            background: linear-gradient(135deg, #7c3aed, #a855f7);
+            color: white;
+            border: none;
+            padding: 12px 36px;
+            font-size: 17px;
+            font-weight: 600;
+            border-radius: 26px;
+            cursor: pointer;
+            pointer-events: all;
+            transition: transform 0.15s, box-shadow 0.15s;
+            box-shadow: 0 4px 16px rgba(124,58,237,0.4);
+        }
+
+        .lbActionBtn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 24px rgba(124,58,237,0.6);
+        }
+
+        .lbActionBtn:active {
+            transform: scale(0.97);
+        }
+
+        #canvasContainer {
+            position: relative;
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+        }
+
+        #namePromptOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.82);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 12;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+
+        #namePromptOverlay.visible {
+            display: flex;
+        }
+
+        #namePromptBox {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        #namePromptTitle {
+            color: #FFD700;
+            font-size: 26px;
+            font-weight: 800;
+            text-shadow: 0 2px 10px rgba(255,215,0,0.3);
+        }
+
+        #namePromptScore {
+            color: #ffffff;
+            font-size: 20px;
+            margin-bottom: 4px;
+        }
+
+        #namePromptLabel {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 14px;
+        }
+
+        #namePromptInput {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 10px;
+            color: #ffffff;
+            font-size: 18px;
+            font-weight: 600;
+            padding: 10px 16px;
+            width: 220px;
+            text-align: center;
+            outline: none;
+            font-family: inherit;
+            transition: border-color 0.2s;
+        }
+
+        #namePromptInput:focus {
+            border-color: rgba(255, 215, 0, 0.6);
+        }
+
+        #namePromptInput::placeholder {
+            color: rgba(255, 255, 255, 0.25);
+        }
+
+        #starBg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="starBg"></canvas>
+    <div id="gameWrapper">
+        <div id="hud">
+            <div id="hudLeft">
+                <button class="powerUpBtn" id="deleteBallBtn" title="Delete a Ball">💣</button>
+                <button class="powerUpBtn" id="levelUpBtn" title="Level Up a Ball">⬆️</button>
+            </div>
+            <div id="scoreDisplay">Score: 0</div>
+            <div id="nextBallContainer">
+                Next: <div id="nextBallPreview"></div>
+            </div>
+            <div id="hudRight">
+                <button id="menuBtn">⚙️</button>
+                <button id="cashOutBtn" title="Cash Out">💰</button>
+            </div>
+        </div>
+        <div id="canvasContainer">
+            <canvas id="gameCanvas"></canvas>
+            <div id="gameOverOverlay">
+                <h1>GAME OVER</h1>
+                <div id="finalScore">Score: 0</div>
+                <button id="restartBtn">Play Again</button>
+            </div>
+            <div id="menuOverlay">
+                <h2>PAUSED</h2>
+                <button class="menuAction" id="menuResumeBtn">Resume</button>
+                <button class="menuAction" id="menuRestartBtn">Restart</button>
+                <button class="menuAction" id="menuLeaderboardBtn">Leaderboard</button>
+            </div>
+            <div id="namePromptOverlay">
+                <div id="namePromptBox">
+                    <div id="namePromptTitle">CASHED OUT!</div>
+                    <div id="namePromptScore"></div>
+                    <label id="namePromptLabel">Enter your name</label>
+                    <input type="text" id="namePromptInput" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Player">
+                    <button class="lbActionBtn" id="namePromptSubmit">Save Score</button>
+                </div>
+            </div>
+            <div id="leaderboardOverlay">
+                <div id="lbTitle">LEADERBOARD</div>
+                <div id="lbSubtitle"></div>
+                <div id="leaderboardList"></div>
+                <button class="lbActionBtn" id="lbPlayAgainBtn" style="display:none;">Play Again</button>
+                <button class="lbActionBtn" id="lbCloseBtn" style="display:none;">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // --- config ---
+    const GAME_WIDTH = 500;
+    const GAME_HEIGHT = 700;
+    const CANVAS_PAD = 150;
+    const CANVAS_WIDTH = GAME_WIDTH + CANVAS_PAD * 2;
+    const CANVAS_HEIGHT = GAME_HEIGHT + CANVAS_PAD;
+    const WALL_THICKNESS = 22;
+
+    const BOWL = {
+        centerX: 250,
+        floorY: 558,
+        floorHalfW: 118,
+        rimY: 378,
+        rimHalfW: 208,
+    };
+    BOWL.floorLeft = BOWL.centerX - BOWL.floorHalfW;
+    BOWL.floorRight = BOWL.centerX + BOWL.floorHalfW;
+    BOWL.rimLeft = BOWL.centerX - BOWL.rimHalfW;
+    BOWL.rimRight = BOWL.centerX + BOWL.rimHalfW;
+
+    const DROP_Y = 120;
+    const DROP_COOLDOWN = 500;
+    const MERGE_GRACE = 80;
+    const ESCAPE_GRACE = 1200;
+    const SETTLE_DELAY = 1250;
+    const SETTLE_THRESH = 0.5;
+
+    const SUPABASE_URL = 'https://gukaonqpilgfwsqcffln.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd1a2FvbnFwaWxnZndzcWNmZmxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc4MTY5NDcsImV4cCI6MjA5MzM5Mjk0N30.ftiabib1N9DG1lWiwCyFxfSN-yJlN4OL0ugF2e-hTYA';
+
+    const BALL_TIERS = [
+        { radius: 15,  color: '#FF4D6D', outline: '#C9184A', name: 'Cherry' },
+        { radius: 20,  color: '#7B2FF7', outline: '#5A10D4', name: 'Grape' },
+        { radius: 28,  color: '#00B4D8', outline: '#0077B6', name: 'Blueberry' },
+        { radius: 35,  color: '#FF8500', outline: '#D46A00', name: 'Orange' },
+        { radius: 42,  color: '#38B000', outline: '#2B8A00', name: 'Apple' },
+        { radius: 52,  color: '#FFDD00', outline: '#CCAB00', name: 'Lemon' },
+        { radius: 62,  color: '#FF006E', outline: '#C40054', name: 'Dragonfruit' },
+        { radius: 72,  color: '#3A86FF', outline: '#2563EB', name: 'Blueberry' },
+        { radius: 85,  color: '#FB5607', outline: '#CC4400', name: 'Peach' },
+        { radius: 98,  color: '#06D6A0', outline: '#04A87D', name: 'Melon' },
+        { radius: 115, color: '#E63946', outline: '#B52D38', name: 'Watermelon' },
+    ];
+
+    const SCORE_VALUES = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66];
+    const MAX_DROP_TIER = 4;
+
+    // physics setup
+    const { Engine, Runner, Bodies, Body, Composite, Events, Vector } = Matter;
+
+    let engine, runner;
+    let floor, leftWall, rightWall;
+
+    function getBowlBounds(y) {
+        if (y >= BOWL.floorY) return { left: BOWL.floorLeft, right: BOWL.floorRight };
+        if (y <= BOWL.rimY) return { left: BOWL.rimLeft, right: BOWL.rimRight };
+        const t = (BOWL.floorY - y) / (BOWL.floorY - BOWL.rimY);
+        const halfW = BOWL.floorHalfW + t * (BOWL.rimHalfW - BOWL.floorHalfW);
+        return { left: BOWL.centerX - halfW, right: BOWL.centerX + halfW };
+    }
+
+    function createWalls() {
+        const ldx = BOWL.rimLeft - BOWL.floorLeft;
+        const ldy = BOWL.rimY - BOWL.floorY;
+        const wallLen = Math.sqrt(ldx * ldx + ldy * ldy);
+        const wallAngle = Math.atan2(ldx, -ldy);
+
+        leftWall = Bodies.rectangle(
+            (BOWL.floorLeft + BOWL.rimLeft) / 2,
+            (BOWL.floorY + BOWL.rimY) / 2,
+            WALL_THICKNESS,
+            wallLen + WALL_THICKNESS * 0.6,
+            { isStatic: true, angle: wallAngle, friction: 0.35, restitution: 0.08, label: 'wall' }
+        );
+
+        rightWall = Bodies.rectangle(
+            (BOWL.floorRight + BOWL.rimRight) / 2,
+            (BOWL.floorY + BOWL.rimY) / 2,
+            WALL_THICKNESS,
+            wallLen + WALL_THICKNESS * 0.6,
+            { isStatic: true, angle: -wallAngle, friction: 0.35, restitution: 0.08, label: 'wall' }
+        );
+
+        floor = Bodies.rectangle(
+            BOWL.centerX,
+            BOWL.floorY + WALL_THICKNESS / 2,
+            BOWL.floorHalfW * 2 + WALL_THICKNESS * 2,
+            WALL_THICKNESS,
+            { isStatic: true, friction: 0.4, restitution: 0.06, label: 'wall' }
+        );
+
+        const cornerL = Bodies.circle(BOWL.floorLeft, BOWL.floorY, WALL_THICKNESS * 0.55, {
+            isStatic: true, friction: 0.35, restitution: 0.06, label: 'wall'
+        });
+        const cornerR = Bodies.circle(BOWL.floorRight, BOWL.floorY, WALL_THICKNESS * 0.55, {
+            isStatic: true, friction: 0.35, restitution: 0.06, label: 'wall'
+        });
+
+        Composite.add(engine.world, [floor, leftWall, rightWall, cornerL, cornerR]);
+    }
+
+    let state = {
+        phase: 'aiming',
+        currentTier: 0,
+        nextTier: 0,
+        aimX: BOWL.centerX,
+        score: 0,
+        dropCooldownUntil: 0,
+        comboCount: 0,
+        menuOpen: false,
+        gameEvents: [{ t: 's', ts: Date.now() }],
+    };
+
+    let pendingMerges = [];
+    let mergeEffects = [];
+    let scorePopups = [];
+    let ballSquish = new Map();
+    let contactSquish = new Map();
+    let weightSquish = new Map();
+    let settledSince = 0;
+    let lastSavedId = null;
+    let lbMode = 'view';
+    let targeting = null;
+
+    const DROP_WEIGHTS = [3, 2, 2, 1, 1];
+
+    function randomDropTier() {
+        const total = DROP_WEIGHTS.reduce((a, b) => a + b, 0);
+        let roll = Math.random() * total;
+        for (let i = 0; i < DROP_WEIGHTS.length; i++) {
+            roll -= DROP_WEIGHTS[i];
+            if (roll <= 0) return i;
+        }
+        return 0;
+    }
+
+    function clampAimX(tier) {
+        const r = BALL_TIERS[tier].radius;
+        return Math.max(BOWL.rimLeft + r, Math.min(BOWL.rimRight - r, state.aimX));
+    }
+
+    function screenToCanvas(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+            x: (clientX - rect.left) * (canvas.width / rect.width) - CANVAS_PAD,
+            y: (clientY - rect.top) * (canvas.height / rect.height)
+        };
+    }
+
+    function createBallBody(tier, x, y) {
+        const t = BALL_TIERS[tier];
+        const tierFrac = tier / (BALL_TIERS.length - 1);
+        const body = Bodies.circle(x, y, t.radius, {
+            restitution: 0.1 + tierFrac * 0.1,
+            friction: 0.04 + tierFrac * 0.04,
+            frictionStatic: 0.03,
+            density: 0.001 + tierFrac * 0.005,
+            frictionAir: 0.004,
+            label: 'ball',
+            slop: 0.01,
+        });
+        body.tier = tier;
+        body.isBall = true;
+        body.createdAt = Date.now();
+        body.markedForRemoval = false;
+        return body;
+    }
+
+    function wakeNearbyBalls(x, y, wakeRadius) {
+        const allBodies = Composite.allBodies(engine.world);
+        for (const b of allBodies) {
+            if (!b.isBall || b.markedForRemoval) continue;
+            if (!b.isSleeping) continue;
+            const dx = b.position.x - x;
+            const dy = b.position.y - y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < wakeRadius) {
+                Matter.Sleeping.set(b, false);
+            }
+        }
+    }
+
+    // input
+    let canvas, ctx;
+
+    function isInputBlocked() {
+        return state.phase === 'gameover' || state.phase === 'cashedout' || state.menuOpen;
+    }
+
+    function handleMouseMove(e) {
+        if (isInputBlocked()) return;
+        const pos = screenToCanvas(e.clientX, e.clientY);
+        state.aimX = pos.x;
+    }
+
+    function handleClick(e) {
+        if (isInputBlocked()) return;
+        if (targeting) {
+            const pos = screenToCanvas(e.clientX, e.clientY);
+            const ball = getBallAtPoint(pos.x, pos.y);
+            if (ball) applyPowerUp(ball);
+            return;
+        }
+        attemptDrop();
+    }
+
+    function handleTouchMove(e) {
+        e.preventDefault();
+        if (isInputBlocked()) return;
+        const touch = e.touches[0];
+        const pos = screenToCanvas(touch.clientX, touch.clientY);
+        state.aimX = pos.x;
+    }
+
+    function handleTouchEnd(e) {
+        e.preventDefault();
+        if (isInputBlocked()) return;
+        const touch = e.changedTouches[0];
+        const pos = screenToCanvas(touch.clientX, touch.clientY);
+        if (targeting) {
+            const ball = getBallAtPoint(pos.x, pos.y);
+            if (ball) applyPowerUp(ball);
+            return;
+        }
+        state.aimX = pos.x;
+        attemptDrop();
+    }
+
+    function attemptDrop() {
+        if (state.phase !== 'aiming') return;
+        if (Date.now() < state.dropCooldownUntil) return;
+
+        state.comboCount = 0;
+        state.gameEvents.push({ t: 'd', tier: state.currentTier, ts: Date.now() });
+
+        const x = clampAimX(state.currentTier);
+        const body = createBallBody(state.currentTier, x, DROP_Y);
+        Composite.add(engine.world, body);
+
+        state.phase = 'dropping';
+        state.dropCooldownUntil = Date.now() + DROP_COOLDOWN;
+
+        state.currentTier = state.nextTier;
+        state.nextTier = randomDropTier();
+        refreshPreview();
+    }
+
+    // collisions + merging
+    function tryQueueMerge(bodyA, bodyB) {
+        if (!bodyA.isBall || !bodyB.isBall) return false;
+        if (bodyA.tier !== bodyB.tier) return false;
+        if (bodyA.markedForRemoval || bodyB.markedForRemoval) return false;
+
+        const now = Date.now();
+        if (now - bodyA.createdAt < MERGE_GRACE || now - bodyB.createdAt < MERGE_GRACE) return false;
+
+        bodyA.markedForRemoval = true;
+        bodyB.markedForRemoval = true;
+
+        const midX = (bodyA.position.x + bodyB.position.x) / 2;
+        const midY = (bodyA.position.y + bodyB.position.y) / 2;
+        const vx = (bodyA.velocity.x + bodyB.velocity.x) / 2;
+        const vy = (bodyA.velocity.y + bodyB.velocity.y) / 2;
+
+        pendingMerges.push({
+            bodyA, bodyB,
+            tier: bodyA.tier + 1,
+            x: midX, y: midY,
+            vx, vy,
+            oldTier: bodyA.tier,
+        });
+        return true;
+    }
+
+    function setupCollisionHandler() {
+        Events.on(engine, 'collisionStart', function(event) {
+            for (const pair of event.pairs) {
+                const { bodyA, bodyB } = pair;
+
+                if ((bodyA.isBall && bodyB.label === 'wall') || (bodyB.isBall && bodyA.label === 'wall')) {
+                    const ball = bodyA.isBall ? bodyA : bodyB;
+                    const speed = Math.sqrt(ball.velocity.x * ball.velocity.x + ball.velocity.y * ball.velocity.y);
+                    if (speed > 1.5) {
+                        const impactAngle = Math.atan2(ball.velocity.y, ball.velocity.x);
+                        ballSquish.set(ball.id, {
+                            amount: Math.min(speed * 0.06, 0.3),
+                            angle: impactAngle,
+                            time: Date.now(),
+                        });
+                    }
+                }
+
+                if (bodyA.isBall && bodyB.isBall) {
+                    const relSpeed = Math.sqrt(
+                        Math.pow(bodyA.velocity.x - bodyB.velocity.x, 2) +
+                        Math.pow(bodyA.velocity.y - bodyB.velocity.y, 2)
+                    );
+                    if (relSpeed > 1.5) {
+                        const angleAB = Math.atan2(bodyB.position.y - bodyA.position.y, bodyB.position.x - bodyA.position.x);
+                        const sq = Math.min(relSpeed * 0.04, 0.25);
+                        ballSquish.set(bodyA.id, { amount: sq, angle: angleAB, time: Date.now() });
+                        ballSquish.set(bodyB.id, { amount: sq, angle: angleAB + Math.PI, time: Date.now() });
+                    }
+                }
+
+                tryQueueMerge(bodyA, bodyB);
+            }
+        });
+
+        Events.on(engine, 'afterUpdate', function() {
+            if (pendingMerges.length === 0) return;
+
+            const merges = pendingMerges.slice();
+            pendingMerges.length = 0;
+
+            for (const merge of merges) {
+                Composite.remove(engine.world, merge.bodyA);
+                Composite.remove(engine.world, merge.bodyB);
+
+                state.comboCount++;
+                state.gameEvents.push({ t: 'm', from: merge.oldTier, to: merge.tier, combo: state.comboCount });
+                const multiplier = state.comboCount;
+
+                let points;
+                if (merge.tier <= BALL_TIERS.length - 1) {
+                    const r = BALL_TIERS[merge.tier].radius;
+                    const bounds = getBowlBounds(merge.y);
+                    const clampedX = Math.max(bounds.left + r + 2, Math.min(bounds.right - r - 2, merge.x));
+                    const clampedY = Math.max(BOWL.rimY - 50, Math.min(BOWL.floorY - r, merge.y));
+
+                    const newBody = createBallBody(merge.tier, clampedX, clampedY);
+                    const tierDamp = 1 - (merge.tier / (BALL_TIERS.length - 1)) * 0.5;
+                    Body.setVelocity(newBody, { x: merge.vx * tierDamp, y: merge.vy * tierDamp - 1.2 });
+                    Composite.add(engine.world, newBody);
+
+                    const wakeR = r + BALL_TIERS[BALL_TIERS.length - 1].radius + 10;
+                    wakeNearbyBalls(merge.bodyA.position.x, merge.bodyA.position.y, wakeR);
+                    wakeNearbyBalls(merge.bodyB.position.x, merge.bodyB.position.y, wakeR);
+                    wakeNearbyBalls(clampedX, clampedY, wakeR);
+
+                    const basePoints = SCORE_VALUES[merge.tier] || 0;
+                    points = basePoints * multiplier;
+                } else {
+                    points = 100 * multiplier;
+                }
+
+                state.score += points;
+
+                mergeEffects.push({
+                    x: merge.x, y: merge.y,
+                    radius: BALL_TIERS[merge.oldTier].radius,
+                    color: BALL_TIERS[merge.oldTier].color,
+                    startTime: Date.now()
+                });
+
+                const popupText = multiplier > 1
+                    ? `+${points} x${multiplier}`
+                    : `+${points}`;
+                scorePopups.push({
+                    x: merge.x, y: merge.y,
+                    text: popupText,
+                    startTime: Date.now(),
+                    isCombo: multiplier > 1,
+                });
+
+                updateScoreDisplay();
+            }
+        });
+
+        Events.on(engine, 'collisionActive', (event) => {
+            // smooth decay
+            for (const [id, sq] of contactSquish) {
+                sq.amount *= 0.75;
+                if (sq.amount < 0.003) contactSquish.delete(id);
+            }
+            for (const [id, amt] of weightSquish) {
+                weightSquish.set(id, amt * 0.75);
+                if (amt * 0.75 < 0.002) weightSquish.delete(id);
+            }
+
+            for (const pair of event.pairs) {
+                const { bodyA, bodyB } = pair;
+
+                // ball resting against a wall/floor
+                if ((bodyA.isBall && bodyB.label === 'wall') || (bodyB.isBall && bodyA.label === 'wall')) {
+                    const ball = bodyA.isBall ? bodyA : bodyB;
+                    if (ball.markedForRemoval) continue;
+                    const wall = bodyA.isBall ? bodyB : bodyA;
+                    const dx = wall.position.x - ball.position.x;
+                    const dy = wall.position.y - ball.position.y;
+                    const angle = Math.atan2(dy, dx);
+                    const amt = 0.05 + (ball.tier / (BALL_TIERS.length - 1)) * 0.08;
+                    const prev = contactSquish.get(ball.id);
+                    if (!prev || amt > prev.amount) {
+                        contactSquish.set(ball.id, { amount: amt, angle: angle });
+                    }
+                    if (dy > 0) {
+                        const mass = BALL_TIERS[ball.tier].radius * BALL_TIERS[ball.tier].radius;
+                        const wAmt = mass * 0.00004;
+                        weightSquish.set(ball.id, Math.max(weightSquish.get(ball.id) || 0, wAmt));
+                    }
+                    continue;
+                }
+
+                if (!bodyA.isBall || !bodyB.isBall) continue;
+                if (bodyA.markedForRemoval || bodyB.markedForRemoval) continue;
+
+                if (bodyA.tier === bodyB.tier) {
+                    if (tryQueueMerge(bodyA, bodyB)) continue;
+                }
+
+                const dx = bodyB.position.x - bodyA.position.x;
+                const dy = bodyB.position.y - bodyA.position.y;
+                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+                const overlap = (BALL_TIERS[bodyA.tier].radius + BALL_TIERS[bodyB.tier].radius) - dist;
+
+                if (overlap > 0) {
+                    const contactAngle = Math.atan2(dy, dx);
+                    const squishAmt = Math.min(overlap * 0.012, 0.18);
+
+                    const prevA = contactSquish.get(bodyA.id);
+                    const amtA = squishAmt * (1 + (bodyB.tier - bodyA.tier) * 0.08);
+                    if (!prevA || amtA > prevA.amount) {
+                        contactSquish.set(bodyA.id, { amount: Math.min(amtA, 0.2), angle: contactAngle });
+                    }
+
+                    const prevB = contactSquish.get(bodyB.id);
+                    const amtB = squishAmt * (1 + (bodyA.tier - bodyB.tier) * 0.08);
+                    if (!prevB || amtB > prevB.amount) {
+                        contactSquish.set(bodyB.id, { amount: Math.min(amtB, 0.2), angle: contactAngle + Math.PI });
+                    }
+                }
+
+                // weight squish from balls stacked above
+                if (dy > 0) {
+                    const mass = BALL_TIERS[bodyA.tier].radius * BALL_TIERS[bodyA.tier].radius;
+                    const wAmt = mass * 0.00005;
+                    weightSquish.set(bodyB.id, (weightSquish.get(bodyB.id) || 0) + wAmt);
+                } else if (dy < 0) {
+                    const mass = BALL_TIERS[bodyB.tier].radius * BALL_TIERS[bodyB.tier].radius;
+                    const wAmt = mass * 0.00005;
+                    weightSquish.set(bodyA.id, (weightSquish.get(bodyA.id) || 0) + wAmt);
+                }
+            }
+        });
+
+        // keep balls inside the bowl walls
+        Events.on(engine, 'afterUpdate', function() {
+            const bodies = Composite.allBodies(engine.world);
+            for (const body of bodies) {
+                if (!body.isBall || body.markedForRemoval) continue;
+                const r = BALL_TIERS[body.tier].radius;
+                let x = body.position.x;
+                let y = body.position.y;
+                let clamped = false;
+
+                if (y > BOWL.rimY) {
+                    const bounds = getBowlBounds(y);
+                    const insideBowl = x > bounds.left && x < bounds.right;
+                    if (insideBowl) {
+                        if (y + r > BOWL.floorY + WALL_THICKNESS * 0.3) {
+                            y = BOWL.floorY + WALL_THICKNESS * 0.3 - r;
+                            clamped = true;
+                        }
+                        const wallInset = WALL_THICKNESS * 0.4;
+                        if (x - r < bounds.left + wallInset) {
+                            x = bounds.left + wallInset + r;
+                            clamped = true;
+                        } else if (x + r > bounds.right - wallInset) {
+                            x = bounds.right - wallInset - r;
+                            clamped = true;
+                        }
+                    }
+                }
+
+                if (clamped) {
+                    Body.setPosition(body, { x: x, y: y });
+                    const vx = Math.abs(body.velocity.x) > 5 ? body.velocity.x * 0.3 : body.velocity.x;
+                    const vy = Math.abs(body.velocity.y) > 5 ? body.velocity.y * 0.3 : body.velocity.y;
+                    Body.setVelocity(body, { x: vx, y: vy });
+                }
+            }
+        });
+    }
+
+    function checkSleepingMerges() {
+        const balls = Composite.allBodies(engine.world).filter(b => b.isBall && !b.markedForRemoval);
+        for (let i = 0; i < balls.length; i++) {
+            const a = balls[i];
+            if (a.markedForRemoval) continue;
+            for (let j = i + 1; j < balls.length; j++) {
+                const b = balls[j];
+                if (b.markedForRemoval) continue;
+                if (a.tier !== b.tier) continue;
+                if (!a.isSleeping && !b.isSleeping) continue;
+                const dx = a.position.x - b.position.x;
+                const dy = a.position.y - b.position.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                const touchDist = BALL_TIERS[a.tier].radius + BALL_TIERS[b.tier].radius;
+                if (dist <= touchDist + 2) {
+                    tryQueueMerge(a, b);
+                }
+            }
+        }
+    }
+
+    function wakeUnsupportedBalls() {
+        const bodies = Composite.allBodies(engine.world);
+        for (const body of bodies) {
+            if (!body.isBall || body.markedForRemoval || !body.isSleeping) continue;
+            const r = BALL_TIERS[body.tier].radius;
+            const bx = body.position.x;
+            const by = body.position.y;
+
+            if (by + r >= BOWL.floorY - 5) continue;
+
+            const bounds = getBowlBounds(by);
+            if (bx - r <= bounds.left + 10 || bx + r >= bounds.right - 10) continue;
+
+            let supported = false;
+            for (const other of bodies) {
+                if (!other.isBall || other === body || other.markedForRemoval) continue;
+                const or = BALL_TIERS[other.tier].radius;
+                const dx = other.position.x - bx;
+                const dy = other.position.y - by;
+                if (dy > 0 && dy < r + or + 4) {
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < r + or + 4) {
+                        supported = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!supported) {
+                Matter.Sleeping.set(body, false);
+            }
+        }
+    }
+
+    // game over
+    function checkGameOver() {
+        if (state.phase === 'gameover' || state.phase === 'cashedout') return;
+
+        const now = Date.now();
+        const bodies = Composite.allBodies(engine.world);
+
+        for (const body of bodies) {
+            if (!body.isBall || body.markedForRemoval) continue;
+            if (now - body.createdAt < ESCAPE_GRACE) continue;
+
+            const x = body.position.x;
+            const y = body.position.y;
+
+            if (y > GAME_HEIGHT + 50 || x < -50 || x > GAME_WIDTH + 50 || y < -100) {
+                triggerGameOver();
+                return;
+            }
+        }
+    }
+
+    function triggerGameOver() {
+        state.phase = 'gameover';
+        exitTargeting();
+        if (runner) Runner.stop(runner);
+        hideCashOutBtn();
+        document.getElementById('finalScore').textContent = `Score: ${state.score}`;
+        document.getElementById('gameOverOverlay').classList.add('visible');
+    }
+
+    // cash out / leaderboard
+    function areBallsSettled() {
+        if (pendingMerges.length > 0) return false;
+
+        const bodies = Composite.allBodies(engine.world);
+        let hasBalls = false;
+        for (const body of bodies) {
+            if (!body.isBall || body.markedForRemoval) continue;
+            hasBalls = true;
+            const speed = Math.sqrt(body.velocity.x * body.velocity.x + body.velocity.y * body.velocity.y);
+            if (speed > SETTLE_THRESH) return false;
+        }
+        return hasBalls;
+    }
+
+    function showCashOutBtn() {
+        document.getElementById('cashOutBtn').classList.add('ready');
+    }
+
+    function hideCashOutBtn() {
+        document.getElementById('cashOutBtn').classList.remove('ready');
+        settledSince = 0;
+    }
+
+    const CASHOUT_FALLBACK = 7500;
+
+    function checkCashOut() {
+        if (state.phase !== 'aiming' || state.score <= 0 || state.menuOpen) {
+            hideCashOutBtn();
+            return;
+        }
+
+        const timeSinceDrop = Date.now() - state.dropCooldownUntil;
+        const timeOverride = state.dropCooldownUntil > 0 && timeSinceDrop >= CASHOUT_FALLBACK;
+
+        if (!timeOverride && !areBallsSettled()) {
+            hideCashOutBtn();
+            return;
+        }
+
+        if (settledSince === 0) {
+            settledSince = Date.now();
+            return;
+        }
+
+        if (Date.now() - settledSince >= SETTLE_DELAY) {
+            showCashOutBtn();
+        }
+    }
+
+    async function loadLeaderboard() {
+        try {
+            const res = await fetch(
+                `${SUPABASE_URL}/rest/v1/scores?select=id,name,score,created_at&order=score.desc,created_at.asc&limit=10`,
+                { headers: { 'apikey': SUPABASE_KEY } }
+            );
+            if (!res.ok) return [];
+            return await res.json();
+        } catch (e) {
+            return [];
+        }
+    }
+
+    async function saveToLeaderboard(score, name) {
+        try {
+            const res = await fetch(
+                `${SUPABASE_URL}/functions/v1/submit-score`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + SUPABASE_KEY,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        name: name || 'Player',
+                        claimed_score: score,
+                        events: state.gameEvents
+                    })
+                }
+            );
+            if (!res.ok) return null;
+            const data = await res.json();
+            return data.id || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    async function showLeaderboard(mode) {
+        lbMode = mode;
+        const board = await loadLeaderboard();
+        const list = document.getElementById('leaderboardList');
+        list.innerHTML = '';
+
+        if (mode === 'cashout') {
+            document.getElementById('lbTitle').textContent = 'CASHED OUT!';
+            document.getElementById('lbSubtitle').textContent = `Score: ${state.score}`;
+            document.getElementById('lbPlayAgainBtn').style.display = '';
+            document.getElementById('lbCloseBtn').style.display = 'none';
+        } else {
+            document.getElementById('lbTitle').textContent = 'LEADERBOARD';
+            document.getElementById('lbSubtitle').textContent = '';
+            document.getElementById('lbPlayAgainBtn').style.display = 'none';
+            document.getElementById('lbCloseBtn').style.display = '';
+        }
+
+        if (board.length === 0) {
+            list.innerHTML = '<div class="lb-empty">No scores yet</div>';
+        } else {
+            for (let i = 0; i < board.length; i++) {
+                const entry = board[i];
+                const row = document.createElement('div');
+                row.className = 'lb-row';
+                if (mode === 'cashout' && lastSavedId && entry.id === lastSavedId) {
+                    row.className += ' highlighted';
+                }
+                const dateStr = new Date(entry.created_at).toLocaleDateString();
+                const nameStr = entry.name || 'Player';
+                row.innerHTML =
+                    `<span class="lb-rank">#${i + 1}</span>` +
+                    `<span class="lb-name">${nameStr}</span>` +
+                    `<span class="lb-score">${entry.score}</span>` +
+                    `<span class="lb-date">${dateStr}</span>`;
+                list.appendChild(row);
+            }
+
+            if (mode === 'cashout' && lastSavedId !== null) {
+                const onBoard = board.some(function(e) { return e.id === lastSavedId; });
+                if (!onBoard) {
+                    const note = document.createElement('div');
+                    note.className = 'lb-empty';
+                    note.textContent = 'Score didn\'t make the top 10';
+                    list.appendChild(note);
+                }
+            }
+        }
+
+        document.getElementById('leaderboardOverlay').classList.add('visible');
+    }
+
+    function hideLeaderboard() {
+        document.getElementById('leaderboardOverlay').classList.remove('visible');
+    }
+
+    function cashOut() {
+        if (state.phase === 'cashedout') return;
+        if (!document.getElementById('cashOutBtn').classList.contains('ready')) return;
+        state.phase = 'cashedout';
+        exitTargeting();
+        if (runner) Runner.stop(runner);
+        hideCashOutBtn();
+        showNamePrompt();
+    }
+
+    function showNamePrompt() {
+        document.getElementById('namePromptScore').textContent = `Score: ${state.score}`;
+        const input = document.getElementById('namePromptInput');
+        input.value = '';
+        document.getElementById('namePromptOverlay').classList.add('visible');
+        setTimeout(function() { input.focus(); }, 50);
+    }
+
+    function hideNamePrompt() {
+        document.getElementById('namePromptOverlay').classList.remove('visible');
+    }
+
+    async function submitNameAndSave() {
+        const input = document.getElementById('namePromptInput');
+        const name = input.value.trim() || 'Player';
+        hideNamePrompt();
+        lastSavedId = await saveToLeaderboard(state.score, name);
+        await showLeaderboard('cashout');
+    }
+
+    // power-ups
+    function enterTargeting(mode) {
+        if (state.phase !== 'aiming') return;
+        if (targeting === mode) {
+            exitTargeting();
+            return;
+        }
+        targeting = mode;
+        document.getElementById('deleteBallBtn').classList.remove('active');
+        document.getElementById('levelUpBtn').classList.remove('active');
+        if (mode === 'delete') {
+            document.getElementById('deleteBallBtn').classList.add('active');
+        } else {
+            document.getElementById('levelUpBtn').classList.add('active');
+        }
+        canvas.style.cursor = 'crosshair';
+    }
+
+    function exitTargeting() {
+        targeting = null;
+        document.getElementById('deleteBallBtn').classList.remove('active');
+        document.getElementById('levelUpBtn').classList.remove('active');
+        canvas.style.cursor = '';
+    }
+
+    function getBallAtPoint(cx, cy) {
+        const bodies = Composite.allBodies(engine.world);
+        let best = null;
+        let bestDist = Infinity;
+        for (const body of bodies) {
+            if (!body.isBall || body.markedForRemoval) continue;
+            const r = BALL_TIERS[body.tier].radius;
+            const dx = body.position.x - cx;
+            const dy = body.position.y - cy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist <= r && dist < bestDist) {
+                best = body;
+                bestDist = dist;
+            }
+        }
+        return best;
+    }
+
+    function applyPowerUp(ball) {
+        if (!ball || !targeting) return;
+
+        if (targeting === 'delete') {
+            const bx = ball.position.x;
+            const by = ball.position.y;
+            const br = BALL_TIERS[ball.tier].radius;
+            Composite.remove(engine.world, ball);
+            wakeNearbyBalls(bx, by, br + BALL_TIERS[BALL_TIERS.length - 1].radius + 10);
+            state.gameEvents.push({ t: 'p', act: 'del', tier: ball.tier });
+            document.getElementById('deleteBallBtn').classList.add('used');
+            mergeEffects.push({
+                x: bx, y: by,
+                radius: br,
+                color: BALL_TIERS[ball.tier].color,
+                startTime: Date.now()
+            });
+            exitTargeting();
+        } else if (targeting === 'levelup') {
+            if (ball.tier >= BALL_TIERS.length - 1) return;
+            const newTier = ball.tier + 1;
+            const x = ball.position.x;
+            const y = ball.position.y;
+            const vx = ball.velocity.x;
+            const vy = ball.velocity.y;
+            Composite.remove(engine.world, ball);
+            state.gameEvents.push({ t: 'p', act: 'lvl', tier: ball.tier });
+
+            const newBody = createBallBody(newTier, x, y);
+            Body.setVelocity(newBody, { x: vx, y: vy });
+            Composite.add(engine.world, newBody);
+
+            const r = BALL_TIERS[newTier].radius;
+            wakeNearbyBalls(x, y, r + BALL_TIERS[BALL_TIERS.length - 1].radius + 10);
+
+            mergeEffects.push({
+                x: x, y: y,
+                radius: BALL_TIERS[ball.tier].radius,
+                color: BALL_TIERS[ball.tier].color,
+                startTime: Date.now()
+            });
+
+            document.getElementById('levelUpBtn').classList.add('used');
+            exitTargeting();
+        }
+    }
+
+    // vfx
+    function tickEffects() {
+        const now = Date.now();
+        mergeEffects = mergeEffects.filter(e => now - e.startTime < 400);
+        scorePopups = scorePopups.filter(e => now - e.startTime < 700);
+
+        for (const [id, sq] of ballSquish) {
+            if (now - sq.time > 350) ballSquish.delete(id);
+        }
+    }
+
+    function renderMergeEffects() {
+        const now = Date.now();
+        for (const effect of mergeEffects) {
+            const elapsed = now - effect.startTime;
+            const progress = elapsed / 400;
+            const alpha = 1 - progress;
+            const expandRadius = effect.radius * (1 + progress * 1.8);
+
+            ctx.beginPath();
+            ctx.arc(effect.x, effect.y, expandRadius, 0, Math.PI * 2);
+            const a = Math.floor(alpha * 200).toString(16).padStart(2, '0');
+            ctx.strokeStyle = effect.color + a;
+            ctx.lineWidth = 3.5 * (1 - progress);
+            ctx.stroke();
+        }
+    }
+
+    function renderPopups() {
+        const now = Date.now();
+        for (const popup of scorePopups) {
+            const elapsed = now - popup.startTime;
+            const progress = elapsed / 700;
+            const alpha = 1 - progress;
+            const offsetY = progress * 45;
+
+            ctx.save();
+            if (popup.isCombo) {
+                ctx.font = 'bold 24px "Segoe UI", system-ui, sans-serif';
+                ctx.fillStyle = `rgba(255, 215, 0, ${alpha})`;
+                ctx.strokeStyle = `rgba(0, 0, 0, ${alpha * 0.6})`;
+            } else {
+                ctx.font = 'bold 20px "Segoe UI", system-ui, sans-serif';
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                ctx.strokeStyle = `rgba(0, 0, 0, ${alpha * 0.5})`;
+            }
+            ctx.lineWidth = 3;
+            ctx.textAlign = 'center';
+            ctx.strokeText(popup.text, popup.x, popup.y - offsetY);
+            ctx.fillText(popup.text, popup.x, popup.y - offsetY);
+            ctx.restore();
+        }
+    }
+
+    // rendering
+    function drawBall(x, y, tier, alpha, vx, vy, bodyId) {
+        const t = BALL_TIERS[tier];
+        const r = t.radius;
+        vx = vx || 0;
+        vy = vy || 0;
+
+        ctx.save();
+        ctx.translate(x, y);
+
+        const speed = Math.sqrt(vx * vx + vy * vy);
+        let scaleX = 1, scaleY = 1, deformAngle = 0;
+
+        if (speed > 2) {
+            const velSquish = Math.min(speed * 0.015, 0.12);
+            deformAngle = Math.atan2(vy, vx);
+            scaleX = 1 + velSquish;
+            scaleY = 1 - velSquish * 0.7;
+        }
+
+        const sq = bodyId != null ? ballSquish.get(bodyId) : null;
+        if (sq) {
+            const elapsed = Date.now() - sq.time;
+            const duration = 350;
+            const t01 = Math.min(elapsed / duration, 1);
+            const decay = Math.exp(-t01 * 4);
+            const oscillation = Math.cos(t01 * Math.PI * 2.5) * decay;
+            const impactDeform = sq.amount * oscillation;
+
+            deformAngle = sq.angle;
+            scaleX = 1 - impactDeform;
+            scaleY = 1 + impactDeform * 0.85;
+        }
+
+        const cq = bodyId != null ? contactSquish.get(bodyId) : null;
+        if (cq) {
+            deformAngle = cq.angle;
+            scaleX = 1 - cq.amount;
+            scaleY = 1 + cq.amount * 0.7;
+        }
+
+        // weight compression - balls under a pile flatten vertically
+        const wq = bodyId != null ? weightSquish.get(bodyId) : null;
+        if (wq && wq > 0.01) {
+            const wAmt = Math.min(wq, 0.15);
+            scaleY *= (1 - wAmt);
+            scaleX *= (1 + wAmt * 0.7);
+        }
+
+        ctx.rotate(deformAngle);
+        ctx.scale(scaleX, scaleY);
+        ctx.rotate(-deformAngle);
+
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 3;
+
+        ctx.globalAlpha = alpha || 1;
+
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = t.color;
+        ctx.fill();
+
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = t.outline;
+        ctx.lineWidth = Math.max(2.5, r * 0.08);
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
+    function drawBasket() {
+        const wt = WALL_THICKNESS;
+
+        ctx.beginPath();
+        ctx.moveTo(BOWL.rimLeft, BOWL.rimY);
+        ctx.lineTo(BOWL.floorLeft, BOWL.floorY);
+        ctx.lineTo(BOWL.floorRight, BOWL.floorY);
+        ctx.lineTo(BOWL.rimRight, BOWL.rimY);
+        ctx.lineWidth = wt;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(BOWL.rimLeft + wt * 0.35, BOWL.rimY + 2);
+        ctx.lineTo(BOWL.floorLeft + wt * 0.2, BOWL.floorY - wt * 0.15);
+        ctx.lineTo(BOWL.floorRight - wt * 0.2, BOWL.floorY - wt * 0.15);
+        ctx.lineTo(BOWL.rimRight - wt * 0.35, BOWL.rimY + 2);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(BOWL.rimLeft - wt * 0.4, BOWL.rimY - 1);
+        ctx.lineTo(BOWL.floorLeft - wt * 0.25, BOWL.floorY + wt * 0.3);
+        ctx.lineTo(BOWL.floorRight + wt * 0.25, BOWL.floorY + wt * 0.3);
+        ctx.lineTo(BOWL.rimRight + wt * 0.4, BOWL.rimY - 1);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = 'rgba(200, 200, 220, 0.3)';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        for (const rx of [BOWL.rimLeft, BOWL.rimRight]) {
+            ctx.beginPath();
+            ctx.arc(rx, BOWL.rimY, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+        }
+    }
+
+    function drawTierBar() {
+        const displayY = BOWL.floorY + WALL_THICKNESS + 14;
+        const maxR = 11;
+        const minR = 3.5;
+        const gap = 5;
+
+        const displayBalls = BALL_TIERS.map((t, i) => {
+            const displayR = minR + (i / (BALL_TIERS.length - 1)) * (maxR - minR);
+            return { r: displayR, color: t.color, outline: t.outline };
+        });
+
+        let totalWidth = 0;
+        for (let i = 0; i < displayBalls.length; i++) {
+            totalWidth += displayBalls[i].r * 2;
+            if (i > 0) totalWidth += gap;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = 0.7;
+        let cx = BOWL.centerX - totalWidth / 2;
+
+        for (const b of displayBalls) {
+            cx += b.r;
+            ctx.beginPath();
+            ctx.arc(cx, displayY, b.r, 0, Math.PI * 2);
+            ctx.fillStyle = b.color;
+            ctx.fill();
+            ctx.strokeStyle = b.outline;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            cx += b.r + gap;
+        }
+
+        ctx.restore();
+    }
+
+    function render() {
+        ctx.save();
+        ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        ctx.translate(CANVAS_PAD, 0);
+
+        drawTierBar();
+
+        if (state.phase === 'aiming' && !targeting) {
+            const aimX = clampAimX(state.currentTier);
+            const r = BALL_TIERS[state.currentTier].radius;
+
+            ctx.setLineDash([4, 8]);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(aimX, DROP_Y + r + 8);
+            ctx.lineTo(aimX, BOWL.floorY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        const bodies = Composite.allBodies(engine.world);
+        for (const body of bodies) {
+            if (!body.isBall) continue;
+            if (body.markedForRemoval) continue;
+            drawBall(body.position.x, body.position.y, body.tier, 1, body.velocity.x, body.velocity.y, body.id);
+        }
+
+        if (targeting) {
+            const glowTime = Date.now() * 0.003;
+            const pulse = 0.35 + 0.25 * Math.sin(glowTime);
+            for (const body of bodies) {
+                if (!body.isBall || body.markedForRemoval) continue;
+                const r = BALL_TIERS[body.tier].radius;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(body.position.x, body.position.y, r + 4, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(255, 215, 0, ${pulse})`;
+                ctx.lineWidth = 2.5;
+                ctx.shadowColor = 'rgba(255, 215, 0, 0.5)';
+                ctx.shadowBlur = 10;
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        drawBasket();
+
+        if (state.phase === 'aiming' && !targeting) {
+            const aimX = clampAimX(state.currentTier);
+            drawBall(aimX, DROP_Y, state.currentTier, 0.8, 0, 0);
+        }
+
+        renderMergeEffects();
+        renderPopups();
+
+        ctx.restore();
+    }
+
+    function updateScoreDisplay() {
+        document.getElementById('scoreDisplay').textContent = `Score: ${state.score}`;
+    }
+
+    function refreshPreview() {
+        const preview = document.getElementById('nextBallPreview');
+        const t = BALL_TIERS[state.nextTier];
+        preview.style.background = t.color;
+        preview.style.borderColor = t.outline;
+    }
+
+    function toggleMenu() {
+        state.menuOpen = !state.menuOpen;
+        const overlay = document.getElementById('menuOverlay');
+        if (state.menuOpen) {
+            exitTargeting();
+            overlay.classList.add('visible');
+            hideCashOutBtn();
+            if (runner) Runner.stop(runner);
+        } else {
+            overlay.classList.remove('visible');
+            if (state.phase !== 'gameover' && state.phase !== 'cashedout') {
+                runner = Runner.create();
+                Runner.run(runner, engine);
+            }
+        }
+    }
+
+    // stars
+    let starBgCanvas, starBgCtx, bgStars = [];
+
+    function initStarBackground() {
+        starBgCanvas = document.getElementById('starBg');
+        starBgCtx = starBgCanvas.getContext('2d');
+
+        resizeStarBackground();
+
+        for (let i = 0; i < 200; i++) {
+            bgStars.push({
+                x: Math.random(),
+                y: Math.random(),
+                r: Math.random() * 1.5 + 0.3,
+                alpha: Math.random() * 0.6 + 0.2,
+                speed: Math.random() * 2 + 0.5,
+                phase: Math.random() * Math.PI * 2,
+            });
+        }
+
+        function animateStars() {
+            const w = starBgCanvas.width;
+            const h = starBgCanvas.height;
+            starBgCtx.clearRect(0, 0, w, h);
+            starBgCtx.fillStyle = '#000000';
+            starBgCtx.fillRect(0, 0, w, h);
+
+            const time = Date.now() * 0.001;
+            for (const star of bgStars) {
+                const twinkle = 0.5 + 0.5 * Math.sin(time * star.speed + star.phase);
+                starBgCtx.beginPath();
+                starBgCtx.arc(star.x * w, star.y * h, star.r, 0, Math.PI * 2);
+                starBgCtx.fillStyle = `rgba(255, 255, 255, ${star.alpha * twinkle})`;
+                starBgCtx.fill();
+            }
+            requestAnimationFrame(animateStars);
+        }
+        requestAnimationFrame(animateStars);
+    }
+
+    function resizeStarBackground() {
+        if (!starBgCanvas) return;
+        starBgCanvas.width = window.innerWidth;
+        starBgCanvas.height = window.innerHeight;
+    }
+
+    function onResize() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const scale = Math.min(vw / CANVAS_WIDTH, vh / CANVAS_HEIGHT);
+
+        canvas.style.width = (CANVAS_WIDTH * scale) + 'px';
+        canvas.style.height = (CANVAS_HEIGHT * scale) + 'px';
+
+        resizeStarBackground();
+    }
+
+    function resetGame() {
+        Composite.clear(engine.world, false);
+        createWalls();
+
+        state.phase = 'aiming';
+        state.currentTier = randomDropTier();
+        state.nextTier = randomDropTier();
+        state.aimX = BOWL.centerX;
+        state.score = 0;
+        state.dropCooldownUntil = 0;
+        state.comboCount = 0;
+        state.menuOpen = false;
+        state.gameEvents = [{ t: 's', ts: Date.now() }];
+
+        pendingMerges = [];
+        mergeEffects.length = 0;
+        scorePopups = [];
+        ballSquish.clear();
+        contactSquish.clear();
+        weightSquish.clear();
+        settledSince = 0;
+        lastSavedId = null;
+        targeting = null;
+
+        updateScoreDisplay();
+        refreshPreview();
+
+        document.getElementById('gameOverOverlay').classList.remove('visible');
+        document.getElementById('menuOverlay').classList.remove('visible');
+        document.getElementById('leaderboardOverlay').classList.remove('visible');
+        document.getElementById('namePromptOverlay').classList.remove('visible');
+        hideCashOutBtn();
+
+        const delBtn = document.getElementById('deleteBallBtn');
+        const lvlBtn = document.getElementById('levelUpBtn');
+        delBtn.classList.remove('used', 'active');
+        lvlBtn.classList.remove('used', 'active');
+        canvas.style.cursor = '';
+
+        runner = Runner.create();
+        Runner.run(runner, engine);
+    }
+
+    // boot
+    function init() {
+        canvas = document.getElementById('gameCanvas');
+        ctx = canvas.getContext('2d');
+        canvas.width = CANVAS_WIDTH;
+        canvas.height = CANVAS_HEIGHT;
+
+        engine = Engine.create({
+            enableSleeping: true,
+            gravity: { x: 0, y: 0.7 },
+            positionIterations: 14,
+            velocityIterations: 8,
+            constraintIterations: 3,
+        });
+
+        createWalls();
+        setupCollisionHandler();
+        initStarBackground();
+
+        state.currentTier = randomDropTier();
+        state.nextTier = randomDropTier();
+        updateScoreDisplay();
+        refreshPreview();
+
+        canvas.addEventListener('mousemove', handleMouseMove);
+        canvas.addEventListener('click', handleClick);
+        canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+        canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
+
+        function btn(id, fn) {
+            document.getElementById(id).addEventListener('click', function(e) {
+                e.stopPropagation();
+                fn.call(this, e);
+            });
+        }
+
+        btn('restartBtn', function() { resetGame(); });
+        btn('menuBtn', function() {
+            if (state.phase === 'gameover' || state.phase === 'cashedout') return;
+            toggleMenu();
+        });
+        btn('menuResumeBtn', function() { toggleMenu(); });
+        btn('menuRestartBtn', function() { resetGame(); });
+        btn('menuLeaderboardBtn', function() { showLeaderboard('view'); });
+        btn('cashOutBtn', function() { cashOut(); });
+        btn('lbPlayAgainBtn', function() { resetGame(); });
+        btn('lbCloseBtn', function() { hideLeaderboard(); });
+        btn('namePromptSubmit', function() { submitNameAndSave(); });
+
+        document.getElementById('namePromptInput').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                submitNameAndSave();
+            }
+        });
+
+        btn('deleteBallBtn', function() {
+            if (this.classList.contains('used')) return;
+            if (state.phase !== 'aiming' || isInputBlocked()) return;
+            enterTargeting('delete');
+        });
+
+        btn('levelUpBtn', function() {
+            if (this.classList.contains('used')) return;
+            if (state.phase !== 'aiming' || isInputBlocked()) return;
+            enterTargeting('levelup');
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && targeting) {
+                exitTargeting();
+            }
+        });
+
+        window.addEventListener('resize', onResize);
+        onResize();
+
+        runner = Runner.create();
+        Runner.run(runner, engine);
+
+        function gameLoop() {
+            if (state.phase === 'dropping' && Date.now() >= state.dropCooldownUntil) {
+                state.phase = 'aiming';
+            }
+
+            checkSleepingMerges();
+            wakeUnsupportedBalls();
+            checkCashOut();
+
+            if (!state.menuOpen) {
+                checkGameOver();
+            }
+            tickEffects();
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    window.addEventListener('load', init);
+    </script>
+</body>
+</html>
